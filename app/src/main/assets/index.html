@@ -1,0 +1,337 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>FARIS 3D GAME STUDIO 7.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:white;font-family:Arial;overflow:hidden}
+header{height:55px;background:#18243a;display:flex;align-items:center;justify-content:space-between;padding:0 12px}
+header b{font-size:16px;color:#52c7ff}
+button{background:#2464a8;color:white;border:0;border-radius:7px;padding:10px;margin:3px;font-weight:bold}
+button:active{background:#39a9e8}
+#toolbar{height:52px;background:#202c40;display:flex;align-items:center;overflow-x:auto;white-space:nowrap}
+#toolbar button{font-size:12px}
+#scene{position:absolute;top:107px;bottom:105px;width:100%;touch-action:none}
+#bottom{position:absolute;bottom:0;height:105px;width:100%;background:#18243a;display:flex;justify-content:space-around;align-items:center}
+#joystick{width:90px;height:90px;background:#34445d;border:2px solid #7892b5;border-radius:50%;position:relative;touch-action:none}
+#stick{position:absolute;width:38px;height:38px;background:#55bfff;border-radius:50%;left:24px;top:24px}
+#info{font-size:11px;color:#b9d5ed;text-align:center}
+#panel{position:absolute;right:8px;top:115px;background:#17263b;padding:8px;border-radius:9px;width:145px;z-index:5}
+#panel input{width:100%;margin:4px 0}
+#panel h4{margin:4px}
+#status{font-size:11px;color:#8ed7ff}
+</style>
+</head>
+<body>
+<header>
+<b>FARIS 3D GAME STUDIO</b>
+<button onclick="toggleMode()" id="modeBtn">MODE: EDIT</button>
+</header>
+
+<div id="toolbar">
+<button onclick="addObject('box')">+ Kubus</button>
+<button onclick="addObject('sphere')">+ Bola</button>
+<button onclick="addObject('cylinder')">+ Silinder</button>
+<button onclick="addObject('tree')">+ Pohon</button>
+<button onclick="addObject('character')">+ Karakter</button>
+<button onclick="deleteObject()">Hapus</button>
+<button onclick="duplicateObject()">Duplikat</button>
+<button onclick="saveProject()">Simpan</button>
+<button onclick="loadProject()">Buka</button>
+<button onclick="resetCamera()">Reset Kamera</button>
+</div>
+
+<div id="scene"></div>
+
+<div id="panel">
+<h4>INSPECTOR</h4>
+<div id="status">Belum ada objek dipilih</div>
+<label>Posisi X</label><input id="px" type="number" step=".1" value="0" onchange="updateObject()">
+<label>Posisi Y</label><input id="py" type="number" step=".1" value="0" onchange="updateObject()">
+<label>Posisi Z</label><input id="pz" type="number" step=".1" value="0" onchange="updateObject()">
+<label>Ukuran</label><input id="scale" type="range" min=".2" max="4" step=".1" value="1" oninput="updateObject()">
+<button onclick="focusObject()">Fokus</button>
+</div>
+
+<div id="bottom">
+<div>
+<div id="joystick"><div id="stick"></div></div>
+</div>
+<div id="info">
+<b>FARIS 3D STUDIO 7.0</b><br>
+EDIT: Sentuh objek untuk memilih dan geser untuk memindahkan.<br>
+PLAY: Gunakan joystick untuk menggerakkan karakter.
+</div>
+<button onclick="toggleMode()">EDIT / PLAY</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const sceneBox=document.getElementById("scene");
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8eb8dc);
+
+const camera=new THREE.PerspectiveCamera(60,sceneBox.clientWidth/sceneBox.clientHeight,.1,1000);
+camera.position.set(8,8,10);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(sceneBox.clientWidth,sceneBox.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+sceneBox.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x526078,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(5,10,5);
+scene.add(sun);
+
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(100,100),
+new THREE.MeshStandardMaterial({color:0x56834b})
+);
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+const grid=new THREE.GridHelper(100,100,0xffffff,0x526b52);
+scene.add(grid);
+
+let objects=[];
+let selected=null;
+let mode="EDIT";
+let player=null;
+let moving=false;
+let joy={x:0,y:0};
+let dragging=false;
+let lastX=0,lastY=0;
+let cameraAngle=0,cameraHeight=8;
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const hit=new THREE.Vector3();
+
+function addObject(type){
+let group=new THREE.Group();
+let material=new THREE.MeshStandardMaterial({color:Math.random()*0xffffff});
+function mesh(geometry,color){
+let m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color}));
+group.add(m);return m;
+}
+if(type==="box")mesh(new THREE.BoxGeometry(1,1,1),0x38a9ff);
+if(type==="sphere")mesh(new THREE.SphereGeometry(.6,24,16),0xffaa33);
+if(type==="cylinder")mesh(new THREE.CylinderGeometry(.5,.5,1,24),0xb58aff);
+if(type==="tree"){
+let trunk=mesh(new THREE.CylinderGeometry(.15,.2,1,10),0x75452a);
+trunk.position.y=.5;
+let leaves=mesh(new THREE.SphereGeometry(.8,16,12),0x168b43);
+leaves.position.y=1.4;
+}
+if(type==="character"){
+let body=mesh(new THREE.BoxGeometry(.6,1,.35),0x2478e8);
+body.position.y=1;
+let head=mesh(new THREE.SphereGeometry(.3,16,16),0xffc28b);
+head.position.y=1.7;
+let legs=mesh(new THREE.BoxGeometry(.2,.7,.25),0x222222);
+legs.position.set(-.18,.35,0);
+let leg2=mesh(new THREE.BoxGeometry(.2,.7,.25),0x222222);
+leg2.position.set(.18,.35,0);
+if(!player)player=group;
+}
+group.position.set(0,0,0);
+scene.add(group);
+objects.push(group);
+selectObject(group);
+}
+
+function selectObject(obj){
+selected=obj;
+document.getElementById("status").innerText=obj?"Objek dipilih":"Belum ada objek dipilih";
+if(obj){
+document.getElementById("px").value=obj.position.x.toFixed(1);
+document.getElementById("py").value=obj.position.y.toFixed(1);
+document.getElementById("pz").value=obj.position.z.toFixed(1);
+document.getElementById("scale").value=obj.scale.x;
+}
+}
+
+function updateObject(){
+if(!selected)return;
+selected.position.set(
+Number(document.getElementById("px").value),
+Number(document.getElementById("py").value),
+Number(document.getElementById("pz").value)
+);
+let s=Number(document.getElementById("scale").value);
+selected.scale.setScalar(s);
+}
+
+function deleteObject(){
+if(!selected)return;
+scene.remove(selected);
+objects=objects.filter(o=>o!==selected);
+if(selected===player)player=null;
+selectObject(null);
+}
+
+function duplicateObject(){
+if(!selected)return;
+let copy=selected.clone();
+copy.position.x+=1;
+scene.add(copy);
+objects.push(copy);
+selectObject(copy);
+}
+
+function focusObject(){
+if(!selected)return;
+camera.position.set(selected.position.x+5,selected.position.y+5,selected.position.z+6);
+}
+
+function toggleMode(){
+mode=mode==="EDIT"?"PLAY":"EDIT";
+document.getElementById("modeBtn").innerText="MODE: "+mode;
+if(mode==="PLAY"&&!player)addObject("character");
+}
+
+function resetCamera(){
+camera.position.set(8,8,10);
+camera.lookAt(0,0,0);
+}
+
+function getPointer(e){
+let r=renderer.domElement.getBoundingClientRect();
+pointer.x=((e.clientX-r.left)/r.width)*2-1;
+pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+}
+
+renderer.domElement.addEventListener("pointerdown",e=>{
+getPointer(e);
+raycaster.setFromCamera(pointer,camera);
+if(mode==="EDIT"){
+let hits=raycaster.intersectObjects(objects,true);
+if(hits.length){
+let obj=hits[0].object;
+while(obj.parent&&!objects.includes(obj))obj=obj.parent;
+selectObject(obj);
+dragging=true;
+renderer.domElement.setPointerCapture(e.pointerId);
+}else{
+dragging=false;
+lastX=e.clientX;lastY=e.clientY;
+}
+}else{
+lastX=e.clientX;lastY=e.clientY;
+}
+});
+
+renderer.domElement.addEventListener("pointermove",e=>{
+if(mode==="EDIT"&&dragging&&selected){
+getPointer(e);
+raycaster.setFromCamera(pointer,camera);
+if(raycaster.ray.intersectPlane(plane,hit)){
+selected.position.x=hit.x;
+selected.position.z=hit.z;
+selectObject(selected);
+}
+}else if(e.buttons&&mode==="EDIT"&&!dragging){
+cameraAngle+=(e.clientX-lastX)*.005;
+camera.position.x=Math.sin(cameraAngle)*13;
+camera.position.z=Math.cos(cameraAngle)*13;
+camera.lookAt(0,0,0);
+lastX=e.clientX;lastY=e.clientY;
+}
+});
+
+renderer.domElement.addEventListener("pointerup",()=>dragging=false);
+
+const joystick=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+let joyActive=false;
+joystick.addEventListener("pointerdown",e=>{
+joyActive=true;
+joystick.setPointerCapture(e.pointerId);
+moveJoy(e);
+});
+joystick.addEventListener("pointermove",e=>{
+if(joyActive)moveJoy(e);
+});
+function moveJoy(e){
+let r=joystick.getBoundingClientRect();
+let x=e.clientX-(r.left+r.width/2);
+let y=e.clientY-(r.top+r.height/2);
+let max=28;
+let len=Math.hypot(x,y);
+if(len>max){x=x/len*max;y=y/len*max}
+stick.style.left=(x+26)+"px";
+stick.style.top=(y+26)+"px";
+joy.x=x/max;
+joy.y=y/max;
+}
+function stopJoy(){
+joyActive=false;joy.x=0;joy.y=0;
+stick.style.left="24px";stick.style.top="24px";
+}
+joystick.addEventListener("pointerup",stopJoy);
+joystick.addEventListener("pointercancel",stopJoy);
+
+function saveProject(){
+let data=objects.map(o=>({
+type:"object",
+position:o.position.toArray(),
+scale:o.scale.toArray(),
+rotation:o.rotation.toArray(),
+color:o.children[0]?.material?.color?.getHex()||0xffffff
+}));
+let blob=new Blob([JSON.stringify(data)],{type:"application/json"});
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="faris-project.json";
+a.click();
+URL.revokeObjectURL(a.href);
+}
+
+function loadProject(){
+let input=document.createElement("input");
+input.type="file";input.accept=".json";
+input.onchange=()=>{
+let reader=new FileReader();
+reader.onload=()=>{
+try{
+objects.forEach(o=>scene.remove(o));objects=[];
+player=null;selectObject(null);
+JSON.parse(reader.result).forEach(d=>{
+addObject("box");
+let o=objects[objects.length-1];
+o.position.fromArray(d.position);
+o.scale.fromArray(d.scale);
+o.rotation.fromArray(d.rotation);
+});
+}catch(e){alert("File proyek tidak valid")}
+};
+reader.readAsText(input.files[0]);
+};
+input.click();
+}
+
+function animate(){
+requestAnimationFrame(animate);
+if(mode==="PLAY"&&player){
+player.position.x+=joy.x*.09;
+player.position.z+=joy.y*.09;
+camera.position.x=player.position.x+8;
+camera.position.z=player.position.z+10;
+camera.lookAt(player.position);
+}
+renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+camera.aspect=sceneBox.clientWidth/sceneBox.clientHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(sceneBox.clientWidth,sceneBox.clientHeight);
+});
+</script>
+</body>
+</html>
