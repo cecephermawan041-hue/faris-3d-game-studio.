@@ -1,5 +1,5 @@
 
-name: Build FARIS Android APK
+name: Build FARIS 3D GAME STUDIO APK
 
 on:
   workflow_dispatch:
@@ -7,6 +7,9 @@ on:
     paths:
       - 'FARIS_3D_GAME_STUDIO_6_Android_Project.zip'
       - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -16,7 +19,7 @@ jobs:
       - name: Download project
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,23 +27,28 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract project
+      - name: Extract FARIS project
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip
           unzip FARIS_3D_GAME_STUDIO_6_Android_Project.zip -d project
           FILE=$(find project -name gradlew -type f | head -1)
-          test -n "$FILE"
+          if [ -z "$FILE" ]; then
+            echo "Gradle wrapper tidak ditemukan"
+            exit 1
+          fi
           echo "PROJECT_DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
 
-      - name: Build APK
+      - name: Build FARIS APK
         run: |
           cd "$PROJECT_DIR"
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
-      - name: Save APK
+      - name: Upload FARIS APK
         uses: actions/upload-artifact@v4
         with:
           name: FARIS-3D-GAME-STUDIO-APK
