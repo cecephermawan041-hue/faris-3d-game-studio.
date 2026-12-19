@@ -1,0 +1,48 @@
+
+name: Build FARIS Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'FARIS_3D_GAME_STUDIO_6_Android_Project.zip'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          unzip FARIS_3D_GAME_STUDIO_6_Android_Project.zip -d project
+          FILE=$(find project -name gradlew -type f | head -1)
+          test -n "$FILE"
+          echo "PROJECT_DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FARIS-3D-GAME-STUDIO-APK
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
